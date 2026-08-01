@@ -1,12 +1,9 @@
 FROM chatwoot/chatwoot:v4.15.1
 
-# This image wraps the upstream chatwoot image and removes the "Powered by Chatwoot"
-# strings at container startup so the widget is shipped without that branding.
-# The removal runs before the Rails server starts to avoid any flashes of original
-# text or visual glitches.
+# NOTE: The custom "remove-branding.sh" entrypoint previously used here ran a
+# recursive grep/sed across the entire /app directory on every container
+# startup. This took several minutes and blocked the Rails server from
+# accepting requests, causing 502 Bad Gateway errors. It has been removed so
+# the upstream image's default entrypoint is used instead.
 
-COPY remove-branding.sh /usr/local/bin/remove-branding.sh
-RUN chmod +x /usr/local/bin/remove-branding.sh
-
-ENTRYPOINT ["/usr/local/bin/remove-branding.sh"]
 CMD ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "::"]
