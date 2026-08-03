@@ -12,6 +12,6 @@ FROM chatwoot/chatwoot:v4.15.1
 # ActiveModel::Type::Value, which raises "undefined method `accessor'" on
 # first boot and blocks the setup/onboarding screen. Loading this initializer
 # restores the method so store_accessor keeps working.
-COPY patches/00_store_accessor_compat.rb /app/config/initializers/00_store_accessor_compat.rb
+COPY ../patches/00_store_accessor_compat.rb /app/config/initializers/00_store_accessor_compat.rb
 
 CMD ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "::"]
