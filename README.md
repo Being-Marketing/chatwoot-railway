@@ -12,7 +12,7 @@
 
 ## About Hosting Chatwoot
 
-Chatwoot v4 is a Rails application with a real background-job tier. This template runs it as four Railway services: the web app (Rails/Puma), a dedicated Sidekiq worker (emails, automations, campaigns — kept off the web process so conversations stay snappy), PostgreSQL 16 **with pgvector** (required by v4 for Captain AI; the missing extension is why older Chatwoot templates broke on upgrade), and password-protected Redis for queues and ActionCable. Attachments go to a **Railway bucket over S3** instead of a service volume, and database migrations run as a Railway pre-deploy command (`rails db:chatwoot_prepare`) so every upgrade migrates itself. First boot takes ~2 minutes of migrations, then create your admin account at the web service's domain.
+Chatwoot v4 is a Rails application with a real background-job tier. This template runs it as four Railway services: the web app (Rails/Puma), a dedicated Sidekiq worker (emails, automations, campaigns — kept off the web process so conversations stay snappy), PostgreSQL 16 **with pgvector** (required by v4 for Captain AI; the missing extension is why older Chatwoot templates broke on upgrade), and password-protected Redis for queues and ActionCable. Attachments go to a **Railway bucket over S3** instead of a service volume, and database migrations run automatically before both the `web` and `worker` processes start (`bundle exec rails db:chatwoot_prepare`, baked into each Dockerfile's `CMD`) so every upgrade migrates itself and Sidekiq never queries columns that don't exist yet. First boot takes ~2 minutes of migrations, then create your admin account at the web service's domain.
 
 ## Common Use Cases
 
@@ -38,15 +38,15 @@ Service map:
 
 | Service | Image | Role |
 |---|---|---|
-| web | `chatwoot/chatwoot:v4.15.1` | Rails app + ActionCable, public domain; runs `rails db:chatwoot_prepare` pre-deploy |
-| worker | `chatwoot/chatwoot:v4.15.1` (CMD sidekiq) | Background jobs: mail, automations, campaigns |
+| web | `chatwoot/chatwoot:v4.15.1` | Rails app + ActionCable, public domain; Dockerfile `CMD` runs `rails db:chatwoot_prepare` before Puma starts |
+| worker | `chatwoot/chatwoot:v4.15.1` (CMD sidekiq) | Background jobs: mail, automations, campaigns; Dockerfile `CMD` runs `rails db:chatwoot_prepare` before Sidekiq starts, so scheduled jobs never hit a stale schema |
 | postgres | `pgvector/pgvector:pg16` | Database + vector store (Captain AI), on a volume |
 | redis | `redis:7-alpine` | Sidekiq queues + ActionCable pubsub (append-only, on a volume) |
 
 Variable wiring (lives in the template composer; documented here for maintenance):
 
 - **Shared by web / worker**: `SECRET_KEY_BASE` (generated, alphanumeric), `FRONTEND_URL=https://${{web.RAILWAY_PUBLIC_DOMAIN}}`, `POSTGRES_HOST=${{postgres.RAILWAY_PRIVATE_DOMAIN}}`, `POSTGRES_USERNAME=postgres`, `POSTGRES_PASSWORD=${{postgres.POSTGRES_PASSWORD}}`, `POSTGRES_DATABASE=chatwoot`, `REDIS_URL=redis://:${{redis.REDIS_PASSWORD}}@${{redis.RAILWAY_PRIVATE_DOMAIN}}:6379`, `REDIS_PASSWORD=${{redis.REDIS_PASSWORD}}`, `ENABLE_ACCOUNT_SIGNUP=true`, `STORAGE_BUCKET_NAME`/`STORAGE_ACCESS_KEY_ID`/`STORAGE_SECRET_ACCESS_KEY` (Railway bucket), `STORAGE_ENDPOINT` (full https:// endpoint), `STORAGE_REGION=auto`
-- **web**: `PORT=3000` (explicit service variable — Railway injects `PORT=8080` over image ENV) and `deploy.preDeployCommand = bundle exec rails db:chatwoot_prepare`
+- **web**: `PORT=3000` (explicit service variable — Railway injects `PORT=8080` over image ENV); migrations run via the Dockerfile `CMD` (`bundle exec rails db:chatwoot_prepare && bundle exec rails s ...`) rather than a platform pre-deploy command, so they run even if the pre-deploy setting is unset
 - **postgres**: `POSTGRES_PASSWORD` (generated); volume at `/var/lib/postgresql/data`
 - **redis**: `REDIS_PASSWORD` (generated); volume at `/data`
 
