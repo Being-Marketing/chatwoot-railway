@@ -14,6 +14,15 @@ FROM chatwoot/chatwoot:v4.15.1
 # restores the method so store_accessor keeps working.
 COPY patches/00_store_accessor_compat.rb /app/config/initializers/00_store_accessor_compat.rb
 
+# Compatibility shim: migration 20231211010807 (AddCachedLabelsList),
+# bundled with this base image, references
+# `ActsAsTaggableOn::Taggable::Cache`, which the gem doesn't reliably
+# define/initialize in time on this image. That raises "uninitialized
+# constant ActsAsTaggableOn::Taggable::Cache" and blocks `rails db:migrate`
+# outright. This initializer stubs the constant so the migration can run
+# to completion without modifying the vendored migration file.
+COPY patches/01_acts_as_taggable_compat.rb /app/config/initializers/01_acts_as_taggable_compat.rb
+
 # Migrations are run separately via Railway's `deploy.preDeployCommand`
 # (`bundle exec rails db:migrate`), not here. Running `db:chatwoot_prepare`
 # as part of the boot CMD caused a crash loop: migration 20231211010807

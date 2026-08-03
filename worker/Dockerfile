@@ -8,6 +8,15 @@ FROM chatwoot/chatwoot:v4.15.1
 # keeps working. See web/Dockerfile for the same fix on the web process.
 COPY patches/00_store_accessor_compat.rb /app/config/initializers/00_store_accessor_compat.rb
 
+# Compatibility shim: migration 20231211010807 (AddCachedLabelsList),
+# bundled with this base image, references
+# `ActsAsTaggableOn::Taggable::Cache`, which the gem doesn't reliably
+# define/initialize in time on this image. This initializer stubs the
+# constant so the app (and any migrations triggered from this codebase)
+# don't fail on boot. See web/Dockerfile for the matching fix on the web
+# process, which is where migrations actually run.
+COPY patches/01_acts_as_taggable_compat.rb /app/config/initializers/01_acts_as_taggable_compat.rb
+
 # Sidekiq: emails, automations, campaign sends, webhook delivery.
 ENV RAILS_ENV=production \
     NODE_ENV=production \
