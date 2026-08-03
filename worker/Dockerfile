@@ -20,4 +20,13 @@ ENV RAILS_ENV=production \
     ENABLE_ACCOUNT_SIGNUP=true \
     STORAGE_REGION=auto
 
-CMD ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+# Safety net: the `web` service is the one responsible for running
+# migrations (via its preDeployCommand / Dockerfile CMD), but Sidekiq jobs
+# such as Account::ConversationsResolutionSchedulerJob query columns like
+# `accounts.settings` as soon as this worker boots. If the worker starts
+# before the web service has migrated the database (e.g. first deploy, or
+# both services starting concurrently against a fresh Postgres volume),
+# jobs fail with `PG::UndefinedColumn`. Running the idempotent
+# `db:chatwoot_prepare` task here first ensures the schema exists before
+# Sidekiq starts pulling jobs, regardless of deploy ordering.
+CMD ["/bin/sh", "-c", "bundle exec rails db:chatwoot_prepare && bundle exec sidekiq -C config/sidekiq.yml"]

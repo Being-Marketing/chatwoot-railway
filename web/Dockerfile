@@ -14,4 +14,14 @@ FROM chatwoot/chatwoot:v4.15.1
 # restores the method so store_accessor keeps working.
 COPY patches/00_store_accessor_compat.rb /app/config/initializers/00_store_accessor_compat.rb
 
-CMD ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "::"]
+# Safety net: the Railway template composer wires `deploy.preDeployCommand =
+# bundle exec rails db:chatwoot_prepare` for this service, but that setting
+# lives in Railway's platform config, not in this repo, so it can be missing
+# or overridden (e.g. a fresh Postgres volume with no schema at all). Without
+# it, columns added by Chatwoot's migrations — such as `accounts.settings`,
+# used by `store_accessor :settings` and queried by scheduled Sidekiq jobs
+# like Account::ConversationsResolutionSchedulerJob — never get created,
+# causing `PG::UndefinedColumn` errors. Running the migration here as part of
+# boot guarantees the schema is up to date regardless of the pre-deploy
+# command. `db:chatwoot_prepare` is idempotent and safe to run on every boot.
+CMD ["/bin/sh", "-c", "bundle exec rails db:chatwoot_prepare && bundle exec rails s -p 3000 -b ::"]
